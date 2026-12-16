@@ -1,36 +1,78 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Split-Bill Receipt Scanner
 
-## Getting Started
+A web app that reads a photo of a restaurant bill and works out exactly what each friend owes, including GST, service charge and discounts.
 
-First, run the development server:
+**Status:** in progress. Scanning, item assignment and bill splitting work. UPI payment links are next.
+
+## Why I built it
+
+One person pays for the meal, and then everyone has to work out who owes what. Splitting equally isn't fair when people order different things, and adding tax makes it harder.
+
+## How it works
+
+1. **Scan:** take a photo of the receipt, and Gemini reads the items, taxes and total.
+2. **Review:** fix anything the AI misread. The app checks that the numbers add up.
+3. **Add people:** enter who was there and who paid.
+4. **Assign:** give an item to one person, share it between a few, or split it by quantity (2 of 3 drinks, for example).
+5. **Totals:** see each person's share and who owes the payer.
+
+There's also a sample receipt, so you can try it without a photo.
+
+## Tech stack
+
+| Part | Used for |
+| --- | --- |
+| Next.js 16, React, TypeScript | Pages and API |
+| Tailwind CSS | Styling |
+| Google Gemini API | Reading the receipt photo |
+| PostgreSQL (Neon) and Prisma 7 | Storing bills, people and items |
+| Zod | Checking the AI's output and user input |
+
+## Details worth a look
+
+- **Exact money maths.** Every amount is stored as whole paise, not decimal rupees. Leftover paise are shared out so that the totals always match the bill exactly. See [`split-engine.ts`](src/lib/split-engine.ts).
+- **Fair tax.** Tax, service charge and discounts follow what each person ordered.
+- **AI output is checked.** The app validates Gemini's answer and flags receipts whose numbers don't add up.
+- **Privacy.** Receipt photos are sent to Gemini to be read, but the app doesn't save them.
+- **Tests.** 49 unit tests cover the money, splitting and validation logic.
+
+## Run it locally
+
+You need Node.js 20.9 or later, a PostgreSQL database and a Gemini API key.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/Vaishnavi-Pottabathini/Split-bill-upi.git
+cd Split-bill-upi
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Create a `.env` file in the project folder:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```env
+DATABASE_URL="your-postgresql-connection-string"
+GEMINI_API_KEY="your-gemini-api-key"
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Set up the database and start the app:
 
-## Learn More
+```bash
+npm run db:migrate
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Then open http://localhost:3000.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Run the tests with `npm test`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Roadmap
 
-## Deploy on Vercel
+- [x] Receipt scanning and exact bill splitting
+- [x] Review screen and item assignment
+- [ ] UPI payment links and QR codes for each person
+- [ ] Shared link so friends can pick their own items
+- [ ] Final polish and deployment
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Author
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Vaishnavi Pottabathini, B.Tech CSE student, Hyderabad
+[Portfolio](https://vaishnavi-pottabathini.github.io/Vaishnavi_Pottabathini/) | [LinkedIn](https://www.linkedin.com/in/vaishnavi-pottabathini-6a164a328)
