@@ -1,0 +1,99 @@
+// Stage 1 data model for Split-Bill UPI.
+//
+// MONEY RULE: every money column is an Int holding PAISE (₹1 = 100 paise).
+// ₹349.50 is stored as 34950. Rupees only appear in the UI.
+// (Postgres Int goes up to ~₹2.1 crore per value, plenty for a restaurant bill.)
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Prisma 7: no `url` here. The CLI reads it from prisma.config.ts,
+  // and the app passes it to the driver adapter in src/lib/db.ts.
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+}
+
+/// One scanned bill. Friends open it via /bill/<slug> (Stage 4).
+model Session {
+  id           String  @id @default(cuid())
+  slug         String  @unique
+  merchantName String? @map("merchant_name")
+
+  // Bill-level charges, all in paise. Item prices live in ReceiptItem.
+  cgstPaise          Int @default(0) @map("cgst_paise")
+  sgstPaise          Int @default(0) @map("sgst_paise")
+  otherTaxPaise      Int @default(0) @map("other_tax_paise") // VAT on liquor, IGST, cess…
+  serviceChargePaise Int @default(0) @map("service_charge_paise")
+  discountPaise      Int @default(0) @map("discount_paise") // stored positive, subtracted
+  roundOffPaise      Int @default(0) @map("round_off_paise") // can be negative
+  grandTotalPaise    Int @map("grand_total_paise")
+
+  // Who paid the restaurant. Single source of truth for "the payer".
+  payerId String?      @unique @map("payer_id")
+  payer   Participant? @relation("SessionPayer", fields: [payerId], references: [id], onDelete: SetNull)
+
+  participants Participant[] @relation("SessionParticipants")
+  items        ReceiptItem[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("sessions")
+}
+
+model Participant {
+  id            String        @id @default(cuid())
+  sessionId     String        @map("session_id")
+  session       Session       @relation("SessionParticipants", fields: [sessionId], references: [id], onDelete: Cascade)
+  name          String
+  upiId         String?       @map("upi_id")
+  paymentStatus PaymentStatus @default(PENDING) @map("payment_status")
+
+  payerOf Session?    @relation("SessionPayer")
+  claims  ItemClaim[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Two friends can't both be called "Rahul" in one bill (Stage 4 picks you by name).
+  @@unique([sessionId, name])
+  @@map("participants")
+}
+
+model ReceiptItem {
+  id              String  @id @default(cuid())
+  sessionId       String  @map("session_id")
+  session         Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  position        Int // order on the printed receipt, so the UI matches the paper
+  name            String
+  quantity        Int     @default(1)
+  unitPricePaise  Int     @map("unit_price_paise")
+  totalPricePaise Int     @map("total_price_paise") // the number that is actually split
+
+  claims ItemClaim[]
+
+  @@index([sessionId])
+  @@map("receipt_items")
+}
+
+/// "This person is paying for part of this item."
+/// `shares` is a weight, not a count of plates:
+///   3 beers, Rahul 2 + Priya 1      -> shares 2 and 1  (Rahul pays 2/3)
+///   1 pizza split equally by 3       -> shares 1, 1, 1  (each pays 1/3)
+model ItemClaim {
+  itemId        String      @map("item_id")
+  item          ReceiptItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  participantId String      @map("participant_id")
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  shares        Int         @default(1)
+
+  @@id([itemId, participantId])
+  @@index([participantId])
+  @@map("item_claims")
+}
